@@ -1,29 +1,58 @@
 
-from typing import Dict, List, Literal, Optional
-#from uuid import uuid4
+from typing import List
 
-from fastapi import FastAPI, HTTPException, Response, status # Backend Framework
-from pydantic import BaseModel, Field                        # Data Validation
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Response,
+    status,
+    Depends
+)
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+# Database imports
+from database import Base, engine, get_db
+
+# Database model
+from models import Ticket
+
+# Pydantic schemas
+from schemas import (
+    TicketCreate,
+    TicketUpdate,
+    TicketResponse
+)
 
 
-# --------------------------------------------------
-# 1. CREATE FASTAPI APPLICATION
-# --------------------------------------------------
+# ---------------------------------------
+# 1. CREATE DATABASE TABLES
+# ---------------------------------------
+
+Base.metadata.create_all(bind=engine)
+
+
+# ---------------------------------------
+# 2. CREATE FASTAPI APPLICATION
+# ---------------------------------------
 
 app = FastAPI(
     title="DeskFlow AI",
     description="IT HelpDesk and Ticket Management System",
-    version="1.0.1"
+    version="2.0.0"
 )
 
 
-# --------------------------------------------------
-# 2. BASIC ENDPOINTS
-# --------------------------------------------------
+# ---------------------------------------
+# 3. BASIC ENDPOINTS
+# ---------------------------------------
 
 @app.get("/")
 def home():
-    return {"Hi Yogesh, Welcome to DeskFlow AI!"}
+    return {
+        "message": "Welcome to DeskFlow AI!"
+    }
 
 
 @app.get("/health")
@@ -34,110 +63,70 @@ def health_check():
     }
 
 
-# --------------------------------------------------
-# 3. PYDANTIC DATA MODELS
-# --------------------------------------------------
-
-# Model for creating a new ticket
-class TicketCreate(BaseModel):
-    title: str = Field(min_length=5, max_length=120)
-    description: str = Field(min_length=10, max_length=1000)
-
-    priority: Literal[
-        "low", "medium", "high", "urgent"
-    ] = "medium"
-
-
-# Model for updating an existing ticket
-class TicketUpdate(BaseModel):
-    title: Optional[str] = Field(
-        default=None, min_length=5, max_length=120
-    )
-
-    description: Optional[str] = Field(
-        default=None, min_length=10, max_length=1000
-    )
-
-    priority: Optional[
-        Literal["low", "medium", "high", "urgent"]
-    ] = None
-
-    status: Optional[
-        Literal["open", "in_progress", "resolved"]
-    ] = None
-
-
-# Model for the API response
-# Defines the response field order
-class TicketResponse(BaseModel):
-    id: int
-    title: str
-    description: str
-    priority: Literal["low", "medium", "high", "urgent"]
-    status: Literal["open", "in_progress", "resolved"]
-
-
-# --------------------------------------------------
-# 4. TEMPORARY DATA STORAGE
-# --------------------------------------------------
-
-tickets_by_id: Dict[int, TicketResponse] = {}
-
-next_ticket_id = 1
-
-
-# --------------------------------------------------
-# 5. CREATE TICKET - POST
-# --------------------------------------------------
+# ---------------------------------------
+# 4. CREATE TICKET - POST
+# ---------------------------------------
 
 @app.post(
     "/tickets",
     response_model=TicketResponse,
     status_code=status.HTTP_201_CREATED
 )
-def create_ticket(ticket_data: TicketCreate) -> TicketResponse:
+def create_ticket(
+    ticket_data: TicketCreate,
+    db: Session = Depends(get_db)
+):
 
-    global next_ticket_id
-
-    ticket = TicketResponse(
-        id=next_ticket_id,
-        title=ticket_data.title,
-        description=ticket_data.description,
-        priority=ticket_data.priority,
-        status="open"
+    # Convert request data into SQLAlchemy object
+    new_ticket = Ticket(
+        **ticket_data.model_dump()
     )
 
-    tickets_by_id[ticket.id] = ticket
+    # Add ticket to database session
+    db.add(new_ticket)
 
-    next_ticket_id += 1
+    # Save changes permanently
+    db.commit()
 
-    return ticket
+    # Retrieve generated database ID
+    db.refresh(new_ticket)
+
+    return new_ticket
 
 
-# --------------------------------------------------
-# 6. GET ALL TICKETS - GET
-# --------------------------------------------------
+# ---------------------------------------
+# 5. GET ALL TICKETS - GET
+# ---------------------------------------
 
 @app.get(
     "/tickets",
     response_model=List[TicketResponse]
 )
-def list_tickets() -> List[TicketResponse]:
+def list_tickets(
+    db: Session = Depends(get_db)
+):
 
-    return list(tickets_by_id.values())
+    query = select(Ticket).order_by(Ticket.id)
+
+    tickets = db.scalars(query).all()
+
+    return tickets
 
 
-# --------------------------------------------------
-# 7. GET ONE TICKET - GET BY ID
-# --------------------------------------------------
+# ---------------------------------------
+# 6. GET TICKET BY ID - GET
+# ---------------------------------------
 
 @app.get(
     "/tickets/{ticket_id}",
     response_model=TicketResponse
 )
-def get_ticket(ticket_id: int) -> TicketResponse:
+def get_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db)
+):
 
-    ticket = tickets_by_id.get(ticket_id)
+    ticket = db.get(Ticket, ticket_id)
 
     if ticket is None:
         raise HTTPException(
@@ -148,9 +137,9 @@ def get_ticket(ticket_id: int) -> TicketResponse:
     return ticket
 
 
-# --------------------------------------------------
-# 8. UPDATE TICKET - PATCH
-# --------------------------------------------------
+# ---------------------------------------
+# 7. UPDATE TICKET - PATCH
+# ---------------------------------------
 
 @app.patch(
     "/tickets/{ticket_id}",
@@ -158,10 +147,11 @@ def get_ticket(ticket_id: int) -> TicketResponse:
 )
 def update_ticket(
     ticket_id: int,
-    ticket_changes: TicketUpdate
-) -> TicketResponse:
+    ticket_changes: TicketUpdate,
+    db: Session = Depends(get_db)
+):
 
-    ticket = tickets_by_id.get(ticket_id)
+    ticket = db.get(Ticket, ticket_id)
 
     if ticket is None:
         raise HTTPException(
@@ -169,48 +159,57 @@ def update_ticket(
             detail="Ticket not found"
         )
 
+    # Get only the fields provided by the client
     updates = ticket_changes.model_dump(
         exclude_unset=True
     )
 
-    # Reject fields explicitly submitted as null
+    # Reject explicitly submitted null values
     if any(value is None for value in updates.values()):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Ticket fields cannot be null"
         )
 
-    # Combine existing ticket data with new changes
-    updated_ticket = TicketResponse.model_validate(
-        {
-            **ticket.model_dump(),
-            **updates
-        }
-    )
+    # Apply updates to the SQLAlchemy object
+    for field, value in updates.items():
+        setattr(ticket, field, value)
 
-    tickets_by_id[ticket_id] = updated_ticket
+    # Save changes to PostgreSQL
+    db.commit()
 
-    return updated_ticket
+    db.refresh(ticket)
+
+    return ticket
 
 
-# --------------------------------------------------
-# 9. DELETE TICKET - DELETE
-# --------------------------------------------------
+# ---------------------------------------
+# 8. DELETE TICKET - DELETE
+# ---------------------------------------
 
 @app.delete(
     "/tickets/{ticket_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response
 )
-def delete_ticket(ticket_id: int) -> Response:
+def delete_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db)
+):
 
-    if ticket_id not in tickets_by_id:
+    ticket = db.get(Ticket, ticket_id)
+
+    if ticket is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Ticket not found"
         )
 
-    del tickets_by_id[ticket_id]
+    # Delete database record
+    db.delete(ticket)
+
+    # Commit deletion
+    db.commit()
 
     return Response(
         status_code=status.HTTP_204_NO_CONTENT
