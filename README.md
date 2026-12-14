@@ -35,6 +35,6 @@ IT support teams receive multiple technical complaints from employees. Manually 
 - Day 4: AI integration.
 - Day 5: Frontend integration and deployment.
 ## Project Status
-Planning and requirements phase.
+Just Completed the Simple Deskflow AI Project that integrated with Database, and AI service.
 ## Documentation
 Project requirements and architecture documentation will be added as development progresses.
