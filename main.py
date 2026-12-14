@@ -1,6 +1,7 @@
 
 from typing import List
-
+import logging
+from ai_service import analyze_ticket, AIAnalysis
 from fastapi import (
     FastAPI,
     HTTPException,
@@ -8,6 +9,7 @@ from fastapi import (
     status,
     Depends
 )
+from fastapi.middleware.cors import CORSMiddleware
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -42,8 +44,16 @@ app = FastAPI(
     description="IT HelpDesk and Ticket Management System",
     version="2.0.0"
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5500", "http://127.0.0.1:5500"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
 
-
+logger = logging.getLogger(__name__)
 # ---------------------------------------
 # 3. BASIC ENDPOINTS
 # ---------------------------------------
@@ -214,3 +224,54 @@ def delete_ticket(
     return Response(
         status_code=status.HTTP_204_NO_CONTENT
     )
+
+
+@app.post(
+    "/tickets/{ticket_id}/ai-suggestion",
+    response_model=AIAnalysis
+)
+def generate_ai_suggestion(
+    ticket_id: int,
+    db: Session = Depends(get_db)
+):
+    # 1. Find the existing ticket
+    ticket = db.get(Ticket, ticket_id)
+
+    if ticket is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ticket not found"
+        )
+
+    try:
+        # 2. Send ticket details to Gemini
+        ai_result = analyze_ticket(
+            title=ticket.title,
+            description=ticket.description
+        )
+
+        # 3. Store AI-generated results in PostgreSQL
+        ticket.ai_category = ai_result.category
+        ticket.ai_priority = ai_result.suggested_priority
+        ticket.ai_suggestion = ai_result.recommendation
+        ticket.ai_confidence = ai_result.confidence
+
+        # 4. Save changes
+        db.commit()
+        db.refresh(ticket)
+
+        # 5. Return AI response
+        return ai_result
+
+    except Exception:
+        db.rollback()
+
+        logger.exception(
+            "AI analysis failed for ticket ID %s",
+            ticket_id
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="AI analysis failed. Check server logs."
+        )

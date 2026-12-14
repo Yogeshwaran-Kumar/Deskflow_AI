@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeskFlow AI</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="header">
+        <h1>DeskFlow AI</h1>
+        <p>IT Helpdesk and AI-Powered Ticket Management</p>
+
+        <nav>
+            <button id="showCreateButton" class="nav-button active">
+                Create Ticket
+            </button>
+
+            <button id="showTicketsButton" class="nav-button">
+                View Tickets
+            </button>
+        </nav>
+    </header>
+
+    <main class="container">
+
+        <!-- CREATE TICKET VIEW -->
+        <section id="createSection" class="section">
+            <div class="card">
+                <h2>Create a New Ticket</h2>
+                <p class="subtitle">
+                    Describe your technical issue to create a support ticket.
+                </p>
+
+                <form id="ticketForm">
+
+                    <label for="title">Ticket Title</label>
+                    <input
+                        type="text"
+                        id="title"
+                        placeholder="Example: Office Wi-Fi Not Working"
+                        minlength="5"
+                        maxlength="120"
+                        required
+                    >
+
+                    <label for="description">Description</label>
+                    <textarea
+                        id="description"
+                        placeholder="Explain your technical issue..."
+                        minlength="10"
+                        maxlength="1000"
+                        rows="5"
+                        required
+                    ></textarea>
+
+                    <label for="priority">Priority</label>
+                    <select id="priority">
+                        <option value="low">Low</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="high">High</option>
+                        <option value="urgent">Urgent</option>
+                    </select>
+
+                    <button type="submit" id="createButton">
+                        Create Ticket
+                    </button>
+
+                    <p id="formMessage" class="message"></p>
+
+                </form>
+            </div>
+        </section>
+
+
+        <!-- VIEW TICKETS SECTION -->
+        <section id="ticketsSection" class="section" hidden>
+
+            <div class="section-heading">
+                <div>
+                    <h2>Existing Tickets</h2>
+                    <p class="subtitle">
+                        View, edit and analyse your support tickets.
+                    </p>
+                </div>
+
+                <button id="refreshButton" class="secondary-button">
+                    Refresh
+                </button>
+            </div>
+
+            <div id="ticketList">
+                <p>Click View Tickets to load tickets.</p>
+            </div>
+
+        </section>
+
+    </main>
+
+    <footer>
+        <p>DeskFlow AI @ 2026 </p>
+    </footer>
+
+    <script src="script.js"></script>
+
+</body>
+</html>

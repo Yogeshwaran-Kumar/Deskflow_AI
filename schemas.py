@@ -41,4 +41,8 @@ class TicketResponse(BaseModel):
     status: Literal["open", "in_progress", "resolved"]
     created_at: datetime
     updated_at: datetime
+    ai_category: Optional[str] = None
+    ai_priority: Optional[str] = None
+    ai_suggestion: Optional[str] = None
+    ai_confidence: Optional[float] = None
     

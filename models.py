@@ -3,7 +3,7 @@ from sqlalchemy import (
     CheckConstraint,
     Integer,
     String,
-    Text, DateTime, func
+    Text, DateTime, func, Float
 )
 
 from sqlalchemy.orm import Mapped, mapped_column
@@ -67,4 +67,16 @@ class Ticket(Base):
             nullable=False
         )
 
-
+    ai_category: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True
+    )
+    ai_priority: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True
+    )
+    ai_suggestion: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+    ai_confidence: Mapped[float | None] = mapped_column(
+        Float, nullable=True)           
